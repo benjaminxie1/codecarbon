@@ -1691,6 +1691,43 @@ class TestCarbonTracker(unittest.TestCase):
         self.assertFalse(tracker._scheduler._stopped)
         tracker.stop()
 
+    def test_stop_task_ignores_a_task_that_is_not_active(
+        self,
+        mock_cli_setup,
+        mock_log_values,
+        mocked_get_gpu_details,
+        mocked_env_cloud_details,
+        mocked_get_gpu_utilization_list,
+        mocked_is_gpu_details_available,
+        mocked_is_nvidia_system,
+    ):
+        tracker = EmissionsTracker(save_to_file=False)
+        tracker.start_task("first")
+        tracker.stop_task("first")
+        first_data = tracker._tasks["first"].emissions_data
+
+        # Stopping a finished task again must not overwrite its result.
+        self.assertIsNone(tracker.stop_task("first"))
+        self.assertIs(tracker._tasks["first"].emissions_data, first_data)
+
+        # Stopping a finished task while another one runs must neither take the
+        # running task's energy nor end it.
+        tracker.start_task("second")
+        self.assertIsNone(tracker.stop_task("first"))
+        self.assertIs(tracker._tasks["first"].emissions_data, first_data)
+        self.assertEqual(tracker._active_task, "second")
+        self.assertFalse(tracker._scheduler_monitor_power._stopped)
+        with self.assertNoLogs("codecarbon", level="ERROR"):
+            self.assertIsNotNone(tracker.stop_task("second"))
+        tracker.stop()
+
+        # Within start(), a stray stop_task must not stop the power monitor.
+        tracker = EmissionsTracker(save_to_file=False)
+        tracker.start()
+        self.assertIsNone(tracker.stop_task("unknown-task"))
+        self.assertFalse(tracker._scheduler_monitor_power._stopped)
+        tracker.stop()
+
     def test_power_monitor_keeps_running_around_tasks(
         self,
         mock_cli_setup,

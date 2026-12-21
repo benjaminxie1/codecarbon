@@ -1086,16 +1086,15 @@ class BaseEmissionsTracker(ABC):
         emissions.
         :return: EmissionData for an execution task
         """
-        if self._scheduler_monitor_power:
-            self._scheduler_monitor_power.stop()
-
         task_name = task_name if task_name else self._active_task
-        if self._tasks.get(task_name) is None:
+        if self._active_task is None or task_name != self._active_task:
             logger.warning("stop_task : No active task to stop.")
             # Still resume, so an unknown task name does not leave the periodic
             # scheduler paused for the rest of the run.
             self._resume_scheduler_if_paused_by_task()
             return None
+        if self._scheduler_monitor_power:
+            self._scheduler_monitor_power.stop()
         self._measure_power_and_energy()
         # No API run creation here: this record is not sent anywhere, and a
         # blocking HTTP call would be counted in the task duration.
