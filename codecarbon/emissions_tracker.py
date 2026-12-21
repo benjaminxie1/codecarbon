@@ -1095,9 +1095,12 @@ class BaseEmissionsTracker(ABC):
             self._active_task,
             self._active_task_requested_name,
         ):
-            logger.warning("stop_task : No active task to stop.")
-            # Still resume, so an unknown task name does not leave the periodic
-            # scheduler paused for the rest of the run.
+            if self._active_task is None:
+                logger.warning("stop_task : No active task to stop.")
+            else:
+                logger.warning(f"stop_task: {task_name} is not the active task.")
+            # Still resume, so a name that is not the active task does not leave
+            # the periodic scheduler paused for the rest of the run.
             self._resume_scheduler_if_paused_by_task()
             return None
         task_name = self._active_task

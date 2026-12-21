@@ -1713,7 +1713,9 @@ class TestCarbonTracker(unittest.TestCase):
         # Stopping a finished task while another one runs must neither take the
         # running task's energy nor end it.
         tracker.start_task("second")
-        self.assertIsNone(tracker.stop_task("first"))
+        with self.assertLogs("codecarbon", level="WARNING") as logs:
+            self.assertIsNone(tracker.stop_task("first"))
+        self.assertIn("first is not the active task", "\n".join(logs.output))
         self.assertIs(tracker._tasks["first"].emissions_data, first_data)
         self.assertEqual(tracker._active_task, "second")
         self.assertFalse(tracker._scheduler_monitor_power._stopped)
