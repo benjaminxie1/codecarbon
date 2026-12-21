@@ -357,6 +357,7 @@ class BaseEmissionsTracker(ABC):
         self._task_stop_measurement_values = {}
         self._tasks: Dict[str, Task] = {}
         self._active_task: Optional[str] = None
+        self._active_task_requested_name: Optional[str] = None
         self._active_task_emissions_at_start: Optional[EmissionsData] = None
         self._scheduler_paused_by_task = False
         self._hardware = []
@@ -1034,6 +1035,7 @@ class BaseEmissionsTracker(ABC):
         if self._active_task:
             logger.warning("A task is already under measure")
             return
+        requested_task_name = task_name
         if not task_name:
             task_name = uuid.uuid4().__str__()
         if task_name in self._tasks.keys():
@@ -1066,6 +1068,7 @@ class BaseEmissionsTracker(ABC):
             }
         )
         self._active_task = task_name
+        self._active_task_requested_name = requested_task_name
 
     def _resume_scheduler_if_paused_by_task(self) -> None:
         """
@@ -1087,12 +1090,17 @@ class BaseEmissionsTracker(ABC):
         :return: EmissionData for an execution task
         """
         task_name = task_name if task_name else self._active_task
-        if self._active_task is None or task_name != self._active_task:
+        # start_task stores a reused name under name_<uuid>: accept both names.
+        if self._active_task is None or task_name not in (
+            self._active_task,
+            self._active_task_requested_name,
+        ):
             logger.warning("stop_task : No active task to stop.")
             # Still resume, so an unknown task name does not leave the periodic
             # scheduler paused for the rest of the run.
             self._resume_scheduler_if_paused_by_task()
             return None
+        task_name = self._active_task
         if self._scheduler_monitor_power:
             self._scheduler_monitor_power.stop()
         self._measure_power_and_energy()
@@ -1138,6 +1146,7 @@ class BaseEmissionsTracker(ABC):
         self._tasks[task_name].emissions_data = task_emission_data
         self._tasks[task_name].is_active = False
         self._active_task = None
+        self._active_task_requested_name = None
         self._active_task_emissions_at_start = None  # Clear task-specific start data
 
         self._resume_scheduler_if_paused_by_task()

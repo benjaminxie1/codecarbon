@@ -1728,6 +1728,46 @@ class TestCarbonTracker(unittest.TestCase):
         self.assertFalse(tracker._scheduler_monitor_power._stopped)
         tracker.stop()
 
+    @mock.patch("codecarbon.external.ram.RAM.measure_power_and_energy")
+    @mock.patch("codecarbon.external.hardware.CPU.measure_power_and_energy")
+    @mock.patch(
+        "codecarbon.external.hardware.AppleSiliconChip.measure_power_and_energy",
+        autospec=True,
+    )
+    def test_stop_task_with_a_reused_task_name(
+        self,
+        mock_apple_silicon_measure,
+        mock_cpu_measure,
+        mock_ram_measure,
+        mock_cli_setup,
+        mock_log_values,
+        mocked_get_gpu_details,
+        mocked_env_cloud_details,
+        mocked_get_gpu_utilization_list,
+        mocked_is_gpu_details_available,
+        mocked_is_nvidia_system,
+    ):
+        measurement = (Power.from_watts(10), Energy.from_energy(kWh=0.0001))
+        mock_apple_silicon_measure.return_value = measurement
+        mock_cpu_measure.return_value = measurement
+        mock_ram_measure.return_value = measurement
+        tracker = EmissionsTracker(save_to_file=False)
+
+        # start_task stores a reused name under name_<uuid>, but the caller
+        # stops the task with the name it passed to start_task.
+        for _ in range(3):
+            started = time.perf_counter()
+            tracker.start_task("step")
+            task_data = tracker.stop_task("step")
+            self.assertIsNotNone(task_data)
+            self.assertGreater(task_data.energy_consumed, 0)
+            self.assertLessEqual(task_data.duration, time.perf_counter() - started)
+            self.assertIsNone(tracker._active_task)
+
+        self.assertEqual(len(tracker._tasks), 3)
+        self.assertFalse(any(task.is_active for task in tracker._tasks.values()))
+        tracker.stop()
+
     def test_power_monitor_keeps_running_around_tasks(
         self,
         mock_cli_setup,
